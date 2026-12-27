@@ -1,0 +1,8 @@
+# Sistem paketleri (pacman) install.sh tarafından kurulur:
+#   pyside6 python-pymupdf python-pikepdf python-pillow ghostscript tesseract
+#   tesseract-data-tur tesseract-data-eng ffmpeg libreoffice-fresh pandoc-cli
+# Arch depolarında olmayanlar pip ile uygulamanın kendi venv'ine kurulur:
+pdf2docx>=0.5.8
+ocrmypdf>=16
+pillow-heif>=0.18
+openpyxl>=3.1

@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "evrak"
+version = "1.1.0"
+description = "Offline PDF, document, image, and audio/video toolkit (Linux & Windows)"
+readme = "README.md"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+dependencies = [
+    "PySide6>=6.7",
+    "PyMuPDF>=1.24",
+    "Pillow>=10.3",
+    "pikepdf>=9.0",
+    "openpyxl>=3.1",
+    "pdf2docx>=0.5.8",
+    "ocrmypdf>=16.0",
+    "pillow-heif>=0.18",
+]
+
+[project.gui-scripts]
+evrak = "evrak.ui.app:main"
+
+[tool.setuptools.packages.find]
+include = ["evrak*"]

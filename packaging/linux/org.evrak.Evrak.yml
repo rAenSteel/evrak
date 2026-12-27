@@ -1,0 +1,61 @@
+app-id: org.evrak.Evrak
+runtime: org.kde.Platform
+runtime-version: '6.8'
+sdk: org.kde.Sdk
+command: evrak
+
+# Strict OS-level offline & least-privilege sandbox:
+# - No --share=network: Evrak has ZERO network access at the Linux namespace level.
+# - Portal-only file access: Evrak only sees files explicitly opened/dropped by the user.
+finish-args:
+  - --share=ipc
+  - --socket=fallback-x11
+  - --socket=wayland
+  - --device=dri
+  - --filesystem=xdg-documents:create
+  - --talk-name=org.freedesktop.portal.Desktop
+
+modules:
+  - name: ghostscript
+    buildsystem: autotools
+    sources:
+      - type: archive
+        url: https://github.com/ArtifexSoftware/ghostpdl-downloads/releases/download/gs10040/ghostscript-10.04.0.tar.xz
+        sha256: REPLACE_ON_RELEASE_PIN
+
+  - name: evrak-python-deps
+    buildsystem: simple
+    build-commands:
+      - pip3 install --prefix=/app --no-build-isolation --no-deps .
+    sources:
+      - type: dir
+        path: ../..
+
+  - name: evrak-app
+    buildsystem: simple
+    build-commands:
+      - mkdir -p /app/share/evrak /app/bin /app/share/applications /app/share/icons/hicolor/scalable/apps
+      - cp -r evrak resources /app/share/evrak/
+      - cp resources/evrak.svg /app/share/icons/hicolor/scalable/apps/org.evrak.Evrak.svg
+      - |
+        cat > /app/bin/evrak <<'EOF'
+        #!/bin/sh
+        export PYTHONSAFEPATH=1
+        export PYTHONPATH="/app/share/evrak"
+        exec python3 -P -m evrak "$@"
+        EOF
+      - chmod +x /app/bin/evrak
+      - |
+        cat > /app/share/applications/org.evrak.Evrak.desktop <<'EOF'
+        [Desktop Entry]
+        Type=Application
+        Name=Evrak
+        Comment=Offline PDF and multi-format file toolkit
+        Exec=evrak %F
+        Icon=org.evrak.Evrak
+        Categories=Office;Utility;
+        Terminal=false
+        EOF
+    sources:
+      - type: dir
+        path: ../..
