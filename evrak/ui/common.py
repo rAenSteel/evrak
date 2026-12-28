@@ -4,6 +4,7 @@ from __future__ import annotations
 import html
 import itertools
 import os
+import sys
 import time
 import traceback
 from pathlib import Path
@@ -91,6 +92,11 @@ def glyph_icon(glyph: str, color: str, size: int = 64) -> QIcon:
 
 
 def app_icon() -> QIcon:
+    meipass = getattr(sys, "_MEIPASS", "")
+    if meipass:
+        mp = Path(meipass) / "resources" / "evrak.svg"
+        if mp.exists():
+            return QIcon(str(mp))
     path = Path(__file__).resolve().parents[2] / "resources" / "evrak.svg"
     if path.exists():
         return QIcon(str(path))

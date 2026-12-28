@@ -184,13 +184,16 @@ def child_sandbox_available() -> bool:
     preexec = child_sandbox_preexec()
     if preexec is None:
         return False
-    probe = ("import socket, sys\n"
-             "try:\n    socket.socket(socket.AF_INET).close()\n"
-             "except PermissionError:\n    sys.exit(0)\n"
-             "sys.exit(1)\n")
+    if getattr(sys, "frozen", False):
+        cmd = [sys.executable, "--internal-worker", "seccomp-probe"]
+    else:
+        probe = ("import socket, sys\n"
+                 "try:\n    socket.socket(socket.AF_INET).close()\n"
+                 "except PermissionError:\n    sys.exit(0)\n"
+                 "sys.exit(1)\n")
+        cmd = [sys.executable, "-I", "-S", "-c", probe]
     try:
-        return subprocess.run([sys.executable, "-I", "-S", "-c", probe], preexec_fn=preexec,
-                              capture_output=True, timeout=10).returncode == 0
+        return subprocess.run(cmd, preexec_fn=preexec, capture_output=True, timeout=10).returncode == 0
     except (OSError, subprocess.SubprocessError):
         return False
 

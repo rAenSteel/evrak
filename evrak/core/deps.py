@@ -31,11 +31,17 @@ def _version_key(p: Path) -> list[int]:
 
 
 def _bundled_bin_dirs() -> list[Path]:
-    """Uygulamayla gelen bin/ klasörleri ve Windows'taki standart kurulum konumları."""
+    """Uygulamayla gelen bin/ klasörleri ve platform standart kurulum konumları."""
     dirs: list[Path] = []
     meipass = getattr(sys, "_MEIPASS", "")
     if meipass:
-        dirs.append(Path(meipass) / "bin")
+        mp = Path(meipass)
+        dirs.append(mp / "bin")
+        if _IS_WIN:
+            dirs.append(mp / "bin" / "LibreOffice" / "program")
+        tess = mp / "bin" / "tessdata"
+        if tess.is_dir() and not os.environ.get("TESSDATA_PREFIX"):
+            os.environ["TESSDATA_PREFIX"] = str(tess)
     dirs.append(Path(__file__).resolve().parents[2] / "bin")
     if _IS_WIN:
         roots = [os.environ.get(v) for v in ("ProgramW6432", "ProgramFiles", "ProgramFiles(x86)")]
@@ -45,6 +51,12 @@ def _bundled_bin_dirs() -> list[Path]:
             # Birden çok Ghostscript kuruluysa en yeni sürüm önce
             dirs += sorted(base.glob("gs/*/bin"), key=_version_key, reverse=True)
             dirs += [base / "Pandoc", base / "ffmpeg" / "bin"]
+    elif sys.platform == "darwin":
+        dirs += [
+            Path("/opt/homebrew/bin"),
+            Path("/usr/local/bin"),
+            Path("/Applications/LibreOffice.app/Contents/MacOS"),
+        ]
     return [d for d in dirs if d.is_dir()]
 
 
@@ -107,6 +119,8 @@ def has_module(name: str) -> bool:
 
 def ocrmypdf_cmd() -> list[str] | None:
     if has_module("ocrmypdf"):
+        if getattr(sys, "frozen", False):
+            return [sys.executable, "--internal-worker", "ocrmypdf"]
         return [sys.executable, "-P", "-m", "ocrmypdf"]
     exe = which("ocrmypdf")
     return [exe] if exe else None

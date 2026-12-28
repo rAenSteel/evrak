@@ -590,9 +590,13 @@ def pdf_to_word(inp: Path, out: Path, *, ctx: JobContext = _NULL_CTX) -> list[Pa
             ctx.progress(a / max(b, 1), f"Sayfa {a}/{b}")
 
     try:
-        run([sys.executable, "-P", "-m", "evrak.workers.pdf2docx_run", str(inp), str(tmp)], ctx,
-            on_stdout=on_out, error_label="PDF → Word",
-            env={"PYTHONPATH": str(Path(__file__).resolve().parents[2]), "PYTHONSAFEPATH": "1"})
+        if getattr(sys, "frozen", False):
+            worker_cmd = [sys.executable, "--internal-worker", "pdf2docx", str(inp), str(tmp)]
+            worker_env = None
+        else:
+            worker_cmd = [sys.executable, "-P", "-m", "evrak.workers.pdf2docx_run", str(inp), str(tmp)]
+            worker_env = {"PYTHONPATH": str(Path(__file__).resolve().parents[2]), "PYTHONSAFEPATH": "1"}
+        run(worker_cmd, ctx, on_stdout=on_out, error_label="PDF → Word", env=worker_env)
         finalize(tmp, out)
     finally:
         tmp.unlink(missing_ok=True)

@@ -267,17 +267,17 @@ def test_redact_exact_word_and_case(tmp_path):
 def test_redact_whole_word_next_to_punctuation(tmp_path):
     src = tmp_path / "r.pdf"
     d = pymupdf.open()
-    d.new_page().insert_text((72, 100), "TC:12345 9123456 Ahmet'in Ahmetler", fontsize=14)
+    d.new_page().insert_text((72, 100), "ID:12345 9123456 Ali'nin Aliler", fontsize=14)
     d.save(src)
     d.close()
 
     s1, s2 = tmp_path / "r1.pdf", tmp_path / "r2.pdf"
     pdf.redact(src, s1, text="12345", whole_word=True)
-    pdf.redact(s1, s2, text="Ahmet", whole_word=True)
+    pdf.redact(s1, s2, text="Ali", whole_word=True)
     txt = pymupdf.open(s2)[0].get_text()
-    assert "TC:" in txt and "TC:12345" not in txt
-    assert "'in" in txt and "Ahmet'in" not in txt
-    assert "9123456" in txt and "Ahmetler" in txt  # kelime içindeki geçişler korunur
+    assert "ID:" in txt and "ID:12345" not in txt
+    assert "'nin" in txt and "Ali'nin" not in txt
+    assert "9123456" in txt and "Aliler" in txt  # kelime içindeki geçişler korunur
 
 
 def test_nup_flatten_repair(sample, tmp_path):

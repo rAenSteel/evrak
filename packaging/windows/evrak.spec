@@ -1,13 +1,19 @@
 # -*- mode: python ; coding: utf-8 -*-
 """PyInstaller all-in-one build spec for Evrak (Windows x64)."""
 from pathlib import Path
+from PyInstaller.utils.hooks import collect_data_files
 
 ROOT = Path(SPECPATH).resolve().parents[1]
 BIN_DIR = ROOT / "packaging" / "windows" / "bundled_bin"
+ICON_FILE = ROOT / "packaging" / "windows" / "evrak.ico"
 
 datas = [
     (str(ROOT / "resources"), "resources"),
 ]
+try:
+    datas += collect_data_files("ocrmypdf")
+except Exception:
+    pass
 if BIN_DIR.exists():
     datas.append((str(BIN_DIR), "bin"))
 
@@ -22,6 +28,7 @@ a = Analysis(
         "openpyxl",
         "pikepdf",
         "ocrmypdf",
+        "ocrmypdf.__main__",
         "pdf2docx",
         "PySide6.QtSvg",
     ],
@@ -45,7 +52,7 @@ exe = EXE(
     strip=False,
     upx=False,
     console=False,
-    icon=None,
+    icon=str(ICON_FILE) if ICON_FILE.exists() else None,
 )
 
 coll = COLLECT(

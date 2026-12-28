@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-DEFAULT_LANG = "tr"
+DEFAULT_LANG = "en"
 
 _CODE_RE = re.compile(r"[A-Za-z0-9_-]+")
 
@@ -36,6 +37,11 @@ _fallback: dict[str, str] | None = None     # Türkçe metinler (bir kez yüklen
 
 
 def locales_dir() -> Path:
+    meipass = getattr(sys, "_MEIPASS", "")
+    if meipass:
+        p = Path(meipass) / "resources" / "locales"
+        if p.is_dir():
+            return p
     return Path(__file__).resolve().parents[2] / "resources" / "locales"
 
 
@@ -81,9 +87,9 @@ def _fallback_strings() -> dict[str, str]:
 
 
 def available_locales() -> list[LocaleInfo]:
-    """Geçerli dil paketleri: önce Türkçe, sonra İngilizce, sonra ada göre."""
+    """Geçerli dil paketleri: önce İngilizce, sonra Türkçe, sonra ada göre."""
     found = [loaded[0] for p in locales_dir().glob("*.json") if (loaded := _read_locale(p))]
-    order = {DEFAULT_LANG: 0, "en": 1}
+    order = {DEFAULT_LANG: 0, "tr": 1}
     return sorted(found, key=lambda i: (order.get(i.code, 2), i.name.casefold(), i.code))
 
 

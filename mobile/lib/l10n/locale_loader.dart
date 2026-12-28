@@ -11,10 +11,10 @@ class LocaleMeta {
 }
 
 class EvrakI18n {
-  static const String defaultLang = 'tr';
+  static const String defaultLang = 'en';
   static const String _prefKey = 'evrak_language';
   static const List<String> bundledCodes = [
-    'tr', 'en', 'zh', 'es', 'hi', 'ar', 'pt', 'fr', 'de', 'ru', 'ja', 'ko', 'it', 'id', 'vi'
+    'en', 'tr', 'zh', 'es', 'hi', 'ar', 'pt', 'fr', 'de', 'ru', 'ja', 'ko', 'it', 'id', 'vi'
   ];
 
   String _current = defaultLang;

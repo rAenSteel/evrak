@@ -14,9 +14,9 @@ from pathlib import Path
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="evrak", description="Çevrimdışı PDF ve dosya dönüştürücü")
-    parser.add_argument("--tool", help="Doğrudan açılacak araç (ör. merge, compress, pdf2word)")
-    parser.add_argument("--list-tools", action="store_true", help="Araç kimliklerini listele")
+    parser = argparse.ArgumentParser(prog="evrak", description="Offline PDF, document, image, and media toolkit")
+    parser.add_argument("--tool", help="Open a specific tool directly (e.g. merge, compress, pdf2word)")
+    parser.add_argument("--list-tools", action="store_true", help="List available tool IDs")
     parser.add_argument("files", nargs="*")
     args = parser.parse_args(argv)
 

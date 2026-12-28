@@ -1,12 +1,38 @@
-name: Build Evrak (Linux, Windows, Android APK)
+name: Release Evrak (Linux, Windows, macOS, Android)
 
 on:
-  workflow_dispatch:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag to publish (e.g. v1.1.0)"
+        required: false
+        default: "v1.1.0"
+
+permissions:
+  contents: write
 
 jobs:
+  meta:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.ver.outputs.tag }}
+      version: ${{ steps.ver.outputs.version }}
+    steps:
+      - id: ver
+        run: |
+          if [[ "${{ github.ref_type }}" == "tag" ]]; then
+            TAG="${{ github.ref_name }}"
+          else
+            TAG="${{ inputs.release_tag || 'v1.1.0' }}"
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Resolved release tag=${TAG}, version=${VERSION}"
+
   test-desktop:
     runs-on: ubuntu-latest
     steps:
@@ -22,74 +48,101 @@ jobs:
       - name: Run core tests
         run: QT_QPA_PLATFORM=offscreen pytest -q tests
 
-  build-linux-appimage:
-    needs: test-desktop
+  build-linux:
+    needs: [meta, test-desktop]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install build dependencies
+      - name: Install Linux build dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y ghostscript qpdf tesseract-ocr tesseract-ocr-tur tesseract-ocr-eng ffmpeg pandoc libreoffice wget
+          sudo apt-get install -y rpm dpkg-dev wget libegl1 libxkbcommon0 libxcb-cursor0
+          pip install -r requirements.txt PySide6-Essentials PyMuPDF Pillow pikepdf pyinstaller
           wget -qO /tmp/appimagetool https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
           chmod +x /tmp/appimagetool
           sudo mv /tmp/appimagetool /usr/local/bin/appimagetool
-      - name: Build All-in-One AppImage
-        run: APPIMAGE_EXTRACT_AND_RUN=1 INCLUDE_OFFICE=1 bash packaging/linux/build_appimage.sh
+      - name: Build Linux packages (AppImage, .deb, .rpm, .tar.gz)
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: |
+          bash packaging/linux/build_appimage.sh
+          bash packaging/linux/build_deb.sh
+          bash packaging/linux/build_rpm.sh
+          QT_QPA_PLATFORM=offscreen ./dist/Evrak/Evrak --list-tools | head -n 5
+          mkdir -p release-out
+          cp "dist/Evrak-${VERSION}-x86_64.AppImage" "release-out/Evrak-Linux-x86_64.AppImage"
+          cp "dist/evrak_${VERSION}_amd64.deb" "release-out/evrak-linux-amd64.deb"
+          cp "dist/evrak-${VERSION}-1.x86_64.rpm" "release-out/evrak-linux-x86_64.rpm"
+          cp "dist/evrak-${VERSION}-linux-x86_64.tar.gz" "release-out/evrak-linux-x86_64.tar.gz"
+          ls -lh release-out/
       - uses: actions/upload-artifact@v4
         with:
-          name: Evrak-Linux-AppImage
-          path: dist/Evrak-*.AppImage
+          name: Evrak-Linux
+          path: release-out/*
 
   build-windows:
-    needs: test-desktop
+    needs: [meta, test-desktop]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install Windows engines (All-in-One)
+      - name: Install Windows engines & build tools (All-in-One)
         shell: pwsh
         run: |
-          choco install -y ffmpeg ghostscript pandoc tesseract libreoffice-fresh innosetup
+          choco install -y --no-progress ffmpeg ghostscript pandoc tesseract libreoffice-fresh innosetup
           pip install -r requirements.txt PySide6-Essentials PyMuPDF Pillow pikepdf pyinstaller
           .\packaging\windows\fetch_bins.ps1
-      - name: Build PyInstaller bundle + Inno Setup installer + Portable ZIP
+      - name: Build Windows Installer (.exe) and Portable (.zip)
         shell: pwsh
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
         run: |
           pyinstaller --noconfirm packaging/windows/evrak.spec
-          iscc packaging/windows/evrak.iss
-          Compress-Archive -Path dist/Evrak/* -DestinationPath dist/Evrak-Portable-x64.zip -Force
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+          if (-not $iscc) { $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" }
+          & $iscc "/DAppVersion=$env:VERSION" packaging/windows/evrak.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+          New-Item -ItemType Directory -Force -Path release-out | Out-Null
+          Copy-Item "dist\Evrak-Setup-$env:VERSION-x64.exe" "release-out\Evrak-Setup-x64.exe"
+          Compress-Archive -Path "dist\Evrak\*" -DestinationPath "release-out\Evrak-Portable-x64.zip" -Force
+          Get-ChildItem release-out
       - uses: actions/upload-artifact@v4
         with:
           name: Evrak-Windows-x64
-          path: |
-            dist/Evrak-Setup-*.exe
-            dist/Evrak-Portable-x64.zip
+          path: release-out/*
 
   build-macos:
-    needs: test-desktop
+    needs: [meta, test-desktop]
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install macOS engines & build DMG
+      - name: Install Python build dependencies & build macOS DMG
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
         run: |
-          brew install ghostscript qpdf tesseract tesseract-lang ffmpeg pandoc
           pip install -r requirements.txt PySide6-Essentials PyMuPDF Pillow pikepdf pyinstaller
           bash packaging/macos/build_dmg.sh
+          QT_QPA_PLATFORM=offscreen ./dist/Evrak.app/Contents/MacOS/Evrak --list-tools | head -n 5
+          mkdir -p release-out
+          ARCH_NAME="$(uname -m)"
+          cp "dist/Evrak-${VERSION}-macOS-${ARCH_NAME}.dmg" "release-out/Evrak-macOS-${ARCH_NAME}.dmg"
+          ls -lh release-out/
       - uses: actions/upload-artifact@v4
         with:
           name: Evrak-macOS-DMG
-          path: dist/Evrak-macOS.dmg
+          path: release-out/*
 
   build-android-apk:
+    needs: [meta]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -100,23 +153,75 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-      - name: Sync shared 15 locale packs, test & build offline APK
+      - name: Sync 15 locale packs, test & build offline APKs
         run: |
           python3 mobile/scripts/sync_locales.py
           cd mobile
           flutter pub get
           flutter test
+          mkdir -p ../release-out
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk ../release-out/Evrak-Android-universal.apk
           flutter build apk --release --split-per-abi
-      - name: Verify zero network permissions in release APK
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk ../release-out/Evrak-Android-arm64-v8a.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk ../release-out/Evrak-Android-armeabi-v7a.apk
+          cp build/app/outputs/flutter-apk/app-x86_64-release.apk ../release-out/Evrak-Android-x86_64.apk
+          ls -lh ../release-out/
+      - name: Verify zero network permissions in all release APKs
         run: |
           AAPT2="$(find "${ANDROID_HOME}/build-tools" -name aapt2 | sort -V | tail -n 1)"
-          APK="mobile/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk"
-          "$AAPT2" dump permissions "$APK"
-          if "$AAPT2" dump permissions "$APK" | grep -qE "INTERNET|ACCESS_NETWORK_STATE"; then
-            echo "ERROR: Unexpected network permission in release APK!"
-            exit 1
-          fi
+          for APK in release-out/*.apk; do
+            echo "==> Checking permissions: $APK"
+            "$AAPT2" dump permissions "$APK"
+            if "$AAPT2" dump permissions "$APK" | grep -qE "INTERNET|ACCESS_NETWORK_STATE"; then
+              echo "ERROR: Unexpected network permission in $APK!"
+              exit 1
+            fi
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: Evrak-Android-APK
-          path: mobile/build/app/outputs/flutter-apk/app-*-release.apk
+          path: release-out/*.apk
+
+  publish-release:
+    needs: [meta, build-linux, build-windows, build-macos, build-android-apk]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all built release assets
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Generate SHA-256 checksums
+        run: |
+          cd release-assets
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          ls -lh
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.meta.outputs.tag }}
+          name: Evrak ${{ needs.meta.outputs.tag }}
+          make_latest: true
+          files: release-assets/*
+          body: |
+            ## Evrak ${{ needs.meta.outputs.tag }} — Offline PDF, Document, Image & Media Toolkit
+
+            100% offline, zero telemetry, 15 built-in languages. Your files never leave your device.
+
+            ### Downloads
+
+            | Platform | File | Notes |
+            |---|---|---|
+            | **Windows (x64)** | `Evrak-Setup-x64.exe` | All-in-One installer (includes FFmpeg, Ghostscript, Tesseract OCR, Pandoc, LibreOffice) |
+            | **Windows (x64)** | `Evrak-Portable-x64.zip` | Portable ZIP — extract and run `Evrak.exe` |
+            | **Linux (Universal)** | `Evrak-Linux-x86_64.AppImage` | Portable AppImage (`chmod +x` and run on any distro) |
+            | **Linux (Debian / Ubuntu / Mint)** | `evrak-linux-amd64.deb` | Native package (`sudo apt install ./evrak-linux-amd64.deb`) |
+            | **Linux (Fedora / RHEL / openSUSE)** | `evrak-linux-x86_64.rpm` | Native package (`sudo dnf install ./evrak-linux-x86_64.rpm`) |
+            | **Linux (Portable Archive)** | `evrak-linux-x86_64.tar.gz` | Extract and run `./evrak` (Arch / CachyOS / any x86_64 distro) |
+            | **macOS (Apple Silicon)** | `Evrak-macOS-arm64.dmg` | Drag `Evrak.app` to Applications |
+            | **Android (All Devices)** | `Evrak-Android-universal.apk` | Works on all Android 7+ devices — zero `INTERNET` permission |
+            | **Android (ARM64 — Smaller)** | `Evrak-Android-arm64-v8a.apk` | Recommended smaller APK for modern 64-bit Android phones |
+            | **Android (ARMv7 / x86_64)** | `Evrak-Android-armeabi-v7a.apk`, `Evrak-Android-x86_64.apk` | Architecture-specific split APKs |
+            | **Verification** | `SHA256SUMS.txt` | SHA-256 checksums for all release files |

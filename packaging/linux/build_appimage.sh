@@ -1,30 +1,33 @@
 #!/usr/bin/env bash
-# Evrak All-in-One Linux AppImage Builder (x86_64)
-# Produces a self-contained AppImage with Python, PySide6, MuPDF, Ghostscript,
-# FFmpeg, Tesseract, Pandoc, and optional bundled LibreOffice.
+# Evrak Portable Linux AppImage & Tarball Builder (x86_64)
+# Builds a truly portable PyInstaller-based AppImage and .tar.gz archive.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 DIST="${ROOT}/dist"
+VERSION="${VERSION:-1.1.0}"
 APPDIR="${DIST}/Evrak.AppDir"
-INCLUDE_OFFICE="${INCLUDE_OFFICE:-1}"
+BUNDLE="${DIST}/Evrak"
 
+if [[ ! -x "${BUNDLE}/Evrak" ]]; then
+  echo "==> Building portable PyInstaller bundle (Linux x86_64)"
+  pyinstaller --noconfirm --distpath "${DIST}" --workpath "${ROOT}/build/linux" \
+    "${ROOT}/packaging/linux/evrak_linux.spec"
+fi
+
+echo "==> Assembling AppDir (${VERSION})"
 rm -rf "${APPDIR}"
-mkdir -p "${APPDIR}/usr/bin" "${APPDIR}/usr/share/evrak" "${APPDIR}/usr/share/icons/hicolor/scalable/apps"
+mkdir -p "${APPDIR}/usr/bin" "${APPDIR}/usr/lib/evrak" \
+  "${APPDIR}/usr/share/icons/hicolor/scalable/apps" \
+  "${APPDIR}/usr/share/icons/hicolor/256x256/apps"
 
-echo "==> Copying Evrak application & 15 locale packs"
-cp -r "${ROOT}/evrak" "${ROOT}/resources" "${APPDIR}/usr/share/evrak/"
+cp -a "${BUNDLE}/." "${APPDIR}/usr/lib/evrak/"
+ln -sf "../lib/evrak/Evrak" "${APPDIR}/usr/bin/evrak"
+
 cp "${ROOT}/resources/evrak.svg" "${APPDIR}/usr/share/icons/hicolor/scalable/apps/evrak.svg"
 cp "${ROOT}/resources/evrak.svg" "${APPDIR}/evrak.svg"
-echo "==> Preparing Python runtime inside AppDir"
-if [[ -n "${REUSE_VENV:-}" && -d "${REUSE_VENV}" ]]; then
-  cp -a "${REUSE_VENV}" "${APPDIR}/usr/venv"
-else
-  python3 -m venv --copies "${APPDIR}/usr/venv"
-  "${APPDIR}/usr/venv/bin/python" -m pip install --upgrade pip wheel
-  "${APPDIR}/usr/venv/bin/python" -m pip install -r "${ROOT}/requirements.txt" PySide6-Essentials PyMuPDF Pillow pikepdf
-fi
-"${APPDIR}/usr/venv/bin/python" - "${ROOT}/resources/evrak.svg" "${APPDIR}/evrak.png" <<'PY' || true
+
+python3 - "${ROOT}/resources/evrak.svg" "${APPDIR}/evrak.png" <<'PY' || true
 import sys
 import pymupdf
 doc = pymupdf.open(sys.argv[1])
@@ -33,40 +36,13 @@ pix.save(sys.argv[2])
 PY
 if [[ -f "${APPDIR}/evrak.png" ]]; then
   cp "${APPDIR}/evrak.png" "${APPDIR}/.DirIcon"
-fi
-
-echo "==> Bundling CLI engines (Ghostscript, FFmpeg, Tesseract, Pandoc)"
-mkdir -p "${APPDIR}/usr/share/evrak/bin"
-for tool in gs ffmpeg ffprobe tesseract pandoc qpdf; do
-  if p="$(command -v "$tool" 2>/dev/null)"; then
-    cp -L "$p" "${APPDIR}/usr/share/evrak/bin/"
-  fi
-done
-if [[ -d /usr/share/tessdata ]]; then
-  mkdir -p "${APPDIR}/usr/share/tessdata"
-  cp -a /usr/share/tessdata/*.traineddata "${APPDIR}/usr/share/tessdata/" 2>/dev/null || true
-fi
-
-if [[ "${INCLUDE_OFFICE}" == "1" ]] && command -v soffice >/dev/null 2>&1; then
-  LO_DIR="$(dirname "$(readlink -f "$(command -v soffice)")")/.."
-  if [[ -d "${LO_DIR}/program" ]]; then
-    echo "==> Bundling LibreOffice (All-in-One mode)"
-    mkdir -p "${APPDIR}/usr/lib/libreoffice"
-    cp -a "${LO_DIR}/"* "${APPDIR}/usr/lib/libreoffice/"
-    ln -sf "../lib/libreoffice/program/soffice" "${APPDIR}/usr/share/evrak/bin/soffice"
-  fi
+  cp "${APPDIR}/evrak.png" "${APPDIR}/usr/share/icons/hicolor/256x256/apps/evrak.png"
 fi
 
 cat > "${APPDIR}/AppRun" <<'EOF'
 #!/bin/sh
 HERE="$(dirname "$(readlink -f "$0")")"
-export PYTHONSAFEPATH=1
-export PYTHONPATH="${HERE}/usr/share/evrak"
-export PATH="${HERE}/usr/share/evrak/bin:${HERE}/usr/bin:${PATH}"
-if [ -d "${HERE}/usr/share/tessdata" ]; then
-  export TESSDATA_PREFIX="${HERE}/usr/share/tessdata"
-fi
-exec "${HERE}/usr/venv/bin/python" -P -m evrak "$@"
+exec "${HERE}/usr/lib/evrak/Evrak" "$@"
 EOF
 chmod +x "${APPDIR}/AppRun"
 
@@ -74,10 +50,10 @@ cat > "${APPDIR}/evrak.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
 Name=Evrak
-Comment=Offline PDF and multi-format file toolkit
+Comment=Offline PDF, document, image, and media toolkit
 Exec=evrak %F
 Icon=evrak
-Categories=Office;
+Categories=Office;Utility;
 Terminal=false
 MimeType=application/pdf;image/jpeg;image/png;image/webp;image/heic;image/avif;image/tiff;
 EOF
@@ -87,8 +63,26 @@ if command -v appimagetool >/dev/null 2>&1; then
   if [[ -n "${RUNTIME_FILE:-}" && -f "${RUNTIME_FILE}" ]]; then
     RT_ARGS+=(--runtime-file "${RUNTIME_FILE}")
   fi
-  ARCH=x86_64 appimagetool "${RT_ARGS[@]}" "${APPDIR}" "${DIST}/Evrak-AllInOne-x86_64.AppImage"
-  echo "✔ Built ${DIST}/Evrak-AllInOne-x86_64.AppImage"
+  OUT_APPIMAGE="${DIST}/Evrak-${VERSION}-x86_64.AppImage"
+  ARCH=x86_64 appimagetool "${RT_ARGS[@]}" "${APPDIR}" "${OUT_APPIMAGE}"
+  chmod +x "${OUT_APPIMAGE}"
+  echo "✔ Built ${OUT_APPIMAGE}"
 else
   echo "! appimagetool not found; AppDir prepared at ${APPDIR}"
 fi
+
+# Portable .tar.gz for Arch / CachyOS / any x86_64 Linux distro
+TAR_STAGE="${DIST}/evrak-${VERSION}-linux-x86_64"
+rm -rf "${TAR_STAGE}"
+mkdir -p "${TAR_STAGE}"
+cp -a "${BUNDLE}/." "${TAR_STAGE}/"
+cp "${ROOT}/resources/evrak.svg" "${TAR_STAGE}/evrak.svg"
+cat > "${TAR_STAGE}/evrak" <<'EOF'
+#!/bin/sh
+HERE="$(dirname "$(readlink -f "$0")")"
+exec "${HERE}/Evrak" "$@"
+EOF
+chmod +x "${TAR_STAGE}/evrak"
+tar -C "${DIST}" -czf "${DIST}/evrak-${VERSION}-linux-x86_64.tar.gz" "evrak-${VERSION}-linux-x86_64"
+rm -rf "${TAR_STAGE}"
+echo "✔ Built ${DIST}/evrak-${VERSION}-linux-x86_64.tar.gz"
