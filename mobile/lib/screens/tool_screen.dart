@@ -19,9 +19,31 @@ import '../theme/evrak_theme.dart';
 import 'preview_screen.dart';
 
 const _imageExts = {'jpg', 'jpeg', 'png', 'webp', 'bmp', 'gif', 'tif', 'tiff', 'heic', 'heif'};
-const _mediaExts = {
-  'mp4', 'mkv', 'mov', 'avi', 'webm', 'm4v', 'wmv', 'flv', 'mpg', 'mpeg', 'ts', 'mts', 'm2ts', '3gp', //
-  'ogv', 'mp3', 'wav', 'flac', 'aac', 'm4a', 'ogg', 'opus', 'wma', 'aiff', 'aif', 'amr', 'ac3', 'mka', 'gif',
+const _audioOnlyExts = {
+  'mp3', 'wav', 'flac', 'aac', 'm4a', 'm4b', 'm4r', 'ogg', 'oga', 'opus', 'wma', 'aiff', 'aif', 'amr', 'ac3', //
+  'mka', 'weba', 'caf', 'mpga',
+};
+const _videoExts = {
+  'mp4', 'mkv', 'mov', 'avi', 'webm', 'm4v', 'wmv', 'flv', 'mpg', 'mpeg', 'ts', 'mts', 'm2ts', '3gp', 'ogv', 'gif',
+};
+const _mediaExts = {..._videoExts, ..._audioOnlyExts};
+
+const _audioPresetLabels = <String, String>{
+  'mp3': 'MP3 · Audio',
+  'm4a': 'M4A · AAC',
+  'opus': 'Opus · Audio',
+  'ogg': 'OGG · Vorbis',
+  'flac': 'FLAC · Lossless',
+  'wav': 'WAV · Uncompressed',
+};
+
+const _videoPresetLabels = <String, String>{
+  'mp4_h264': 'MP4 · H.264',
+  'mp4_h265': 'MP4 · H.265 / HEVC',
+  'webm_vp9': 'WebM · VP9',
+  'gif': 'GIF · Animated',
+  'remux_mp4': 'MP4 · Remux (no re-encode)',
+  'remux_mkv': 'MKV · Remux (no re-encode)',
 };
 
 /// Mobile-only strings that the shared locale files do not contain:
@@ -66,7 +88,8 @@ IconData _fileIcon(File file) {
   final ext = _extension(_baseName(file));
   if (ext == 'pdf') return Icons.picture_as_pdf_rounded;
   if (_imageExts.contains(ext)) return Icons.image_rounded;
-  if (_mediaExts.contains(ext)) return Icons.movie_rounded;
+  if (_audioOnlyExts.contains(ext)) return Icons.audiotrack_rounded;
+  if (_videoExts.contains(ext)) return Icons.movie_rounded;
   return Icons.description_rounded;
 }
 
@@ -237,6 +260,24 @@ class _ToolScreenState extends State<ToolScreen> {
 
   // ---------------------------------------------------------------- Files
 
+  bool get _allFilesAudioOnly =>
+      _files.isNotEmpty && _files.every((f) => _audioOnlyExts.contains(_extension(_baseName(f))));
+
+  Map<String, String> get _availableMediaPresets => _allFilesAudioOnly
+      ? _audioPresetLabels
+      : {
+          ..._audioPresetLabels,
+          ..._videoPresetLabels,
+        };
+
+  void _syncMediaPreset() {
+    if (_id != 'media') return;
+    final available = _availableMediaPresets;
+    if (!available.containsKey(_preset)) {
+      _preset = 'mp3';
+    }
+  }
+
   Future<void> _pickFiles() async {
     try {
       final type = switch (_id) {
@@ -255,12 +296,16 @@ class _ToolScreenState extends State<ToolScreen> {
       setState(() {
         for (final picked in result.files) {
           final path = picked.path;
-          if (path == null || !_accepted.contains(_extension(picked.name))) {
+          final ext = _extension(picked.name).isNotEmpty
+              ? _extension(picked.name)
+              : (path != null ? _extension(path) : '');
+          if (path == null || !_accepted.contains(ext)) {
             rejected.add(picked.name);
           } else if (!_files.any((f) => f.path == path)) {
             _files.add(File(path));
           }
         }
+        _syncMediaPreset();
       });
       if (rejected.isNotEmpty) {
         _snack(context, _t('files.rejected', {'name': rejected.join(', ')}));
@@ -746,20 +791,41 @@ class _ToolScreenState extends State<ToolScreen> {
             _toggle(_t('opt.strip_exif'), _stripMeta, (v) => _stripMeta = v),
           ],
         'media' => [
-            // Limited to encoders in the "min-gpl" FFmpeg build (no LAME, Opus, VP9 or AV1).
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final quick in [
+                  ('mp3', 'MP3', Icons.audiotrack_rounded),
+                  ('m4a', 'M4A', Icons.audiotrack_rounded),
+                  ('wav', 'WAV', Icons.graphic_eq_rounded),
+                  if (!_allFilesAudioOnly) ...[
+                    ('mp4_h264', 'MP4', Icons.movie_rounded),
+                    ('gif', 'GIF', Icons.gif_box_rounded),
+                  ],
+                ])
+                  ChoiceChip(
+                    avatar: Icon(
+                      quick.$3,
+                      size: 16,
+                      color: _preset == quick.$1 ? Colors.white : widget.color,
+                    ),
+                    label: Text(quick.$2),
+                    selected: _preset == quick.$1,
+                    selectedColor: widget.color,
+                    labelStyle: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: _preset == quick.$1 ? Colors.white : null,
+                    ),
+                    showCheckmark: false,
+                    onSelected: (_) => setState(() => _preset = quick.$1),
+                  ),
+              ],
+            ),
             _choice<String>(
               _t('opt.media.preset'),
-              _preset,
-              const {
-                'mp4_h264': 'MP4 · H.264',
-                'mp4_h265': 'MP4 · H.265 / HEVC',
-                'remux_mp4': 'MP4 · remux',
-                'remux_mkv': 'MKV · remux',
-                'gif': 'GIF',
-                'm4a': 'M4A · AAC',
-                'flac': 'FLAC',
-                'wav': 'WAV',
-              },
+              _availableMediaPresets.containsKey(_preset) ? _preset : 'mp3',
+              _availableMediaPresets,
               (v) => _preset = v,
             ),
             _field(_mediaStart, _t('opt.media.start'), hint: '0:30'),
@@ -871,7 +937,10 @@ class _ToolScreenState extends State<ToolScreen> {
             visualDensity: VisualDensity.compact,
             icon: const Icon(Icons.close_rounded),
             tooltip: _t('files.remove'),
-            onPressed: () => setState(() => _files.removeAt(index)),
+            onPressed: () => setState(() {
+              _files.removeAt(index);
+              _syncMediaPreset();
+            }),
           ),
         ],
       ),

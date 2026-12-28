@@ -20,7 +20,20 @@ class _MediaPreset {
 }
 
 class EvrakMediaService {
+  static const List<String> audioPresets = ['mp3', 'm4a', 'opus', 'ogg', 'flac', 'wav'];
+  static const List<String> videoPresets = ['mp4_h264', 'mp4_h265', 'webm_vp9', 'gif', 'remux_mp4', 'remux_mkv'];
+
+  static bool hasPreset(String preset) => _presets.containsKey(preset);
+
   static const Map<String, _MediaPreset> _presets = {
+    // Audio presets (-vn strips video/album-art tracks so video -> MP3 and M4A -> MP3 always succeed)
+    'mp3': _MediaPreset('mp3', ['-vn', '-map', '0:a:0', '-c:a', 'libmp3lame', '-q:a', '2']),
+    'm4a': _MediaPreset('m4a', ['-vn', '-map', '0:a:0', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart']),
+    'opus': _MediaPreset('opus', ['-vn', '-map', '0:a:0', '-c:a', 'libopus', '-b:a', '128k']),
+    'ogg': _MediaPreset('ogg', ['-vn', '-map', '0:a:0', '-c:a', 'libvorbis', '-q:a', '5']),
+    'flac': _MediaPreset('flac', ['-vn', '-map', '0:a:0', '-c:a', 'flac']),
+    'wav': _MediaPreset('wav', ['-vn', '-map', '0:a:0', '-c:a', 'pcm_s16le']),
+    // Video presets
     'mp4_h264': _MediaPreset('mp4', [
       '-map', '0:v:0', '-map', '0:a:0?',
       // yuv420p H.264 requires even dimensions.
@@ -37,8 +50,11 @@ class EvrakMediaService {
       '-c:a', 'aac', '-b:a', '160k',
       '-movflags', '+faststart',
     ]),
-    'm4a': _MediaPreset('m4a', [
-      '-map', '0:a:0', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart',
+    'webm_vp9': _MediaPreset('webm', [
+      '-map', '0:v:0', '-map', '0:a:0?',
+      '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2,format=yuv420p',
+      '-c:v', 'libvpx-vp9', '-crf', '32', '-b:v', '0', '-cpu-used', '4',
+      '-c:a', 'libopus', '-b:a', '128k',
     ]),
     'gif': _MediaPreset('gif', [
       '-filter_complex',
@@ -46,14 +62,6 @@ class EvrakMediaService {
           '[a]palettegen[p];[b][p]paletteuse[out]',
       '-map', '[out]', '-loop', '0',
     ]),
-    // Needs an FFmpeg build that includes LAME.
-    'mp3': _MediaPreset('mp3', ['-map', '0:a:0', '-c:a', 'libmp3lame', '-q:a', '2']),
-    // FFmpeg's built-in encoder: the min-gpl build does not include libopus.
-    'opus': _MediaPreset('opus', [
-      '-map', '0:a:0', '-c:a', 'opus', '-strict', '-2', '-ar', '48000', '-ac', '2', '-b:a', '128k',
-    ]),
-    'flac': _MediaPreset('flac', ['-map', '0:a:0', '-c:a', 'flac']),
-    'wav': _MediaPreset('wav', ['-map', '0:a:0', '-c:a', 'pcm_s16le']),
     'remux_mp4': _MediaPreset('mp4', [
       '-map', '0:v?', '-map', '0:a?', '-c', 'copy', '-movflags', '+faststart',
     ]),
@@ -102,9 +110,6 @@ class EvrakMediaService {
       final code = await session.getReturnCode();
       if (!ReturnCode.isSuccess(code)) {
         final log = (await session.getOutput() ?? '').trim();
-        if (log.contains("Unknown encoder 'libmp3lame'")) {
-          throw const EvrakMediaException('MP3 encoding is not available in the bundled FFmpeg build.');
-        }
         final tail = log.length > 800 ? log.substring(log.length - 800) : log;
         throw EvrakMediaException('FFmpeg failed (code ${code?.getValue()}): $tail');
       }

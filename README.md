@@ -84,6 +84,29 @@ Grab the ready-to-run installer or package for your platform from the **[Latest 
 
 ---
 
+## Security Warnings & Verification
+
+Because Evrak is an independent open-source project built via public GitHub Actions without paid commercial EV certificates ($300+/year) or an Apple Developer notarization account ($99/year), operating systems may display an *"Unknown Publisher"* warning on first launch:
+
+- **Windows SmartScreen:** Click **More info → Run anyway**. Some antivirus scanners also flag unsigned PyInstaller bundles as generic false positives.
+- **Android Play Protect:** Release APKs are signed with Evrak's dedicated release key (SHA-256: `9B:20:F9:27:EE:79:B0:2F:64:29:BF:81:A4:CC:8C:EA:DA:3C:A9:41:59:B5:99:C9:0E:23:D7:84:73:DC:64:93`) and explicitly strip `INTERNET` / `ACCESS_NETWORK_STATE` permissions. Play Protect may still warn on sideloaded apps that are not distributed via Google Play.
+- **macOS Gatekeeper:** Right-click **Evrak.app → Open**, or run `xattr -dr com.apple.quarantine /Applications/Evrak.app`.
+
+### Verifying Release Checksums
+Every release includes a [`SHA256SUMS.txt`](https://github.com/rAenSteel/evrak/releases/latest/download/SHA256SUMS.txt) generated directly inside GitHub Actions:
+
+```bash
+# Linux / macOS
+sha256sum -c --ignore-missing SHA256SUMS.txt
+
+# Windows (PowerShell)
+Get-FileHash .\Evrak-Setup-x64.exe -Algorithm SHA256
+```
+
+You can also inspect the entire source code or build every binary locally from this repository.
+
+---
+
 ## Privacy & Offline Architecture
 
 Evrak is built from the ground up to guarantee your documents stay strictly local:

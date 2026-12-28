@@ -49,32 +49,55 @@ class _EvrakAppState extends State<EvrakApp> {
   }
 }
 
-class _MobileTool {
+class _ToolGroup {
   final String id;
   final IconData icon;
   final Color color;
-  const _MobileTool(this.id, this.icon, this.color);
+  const _ToolGroup(this.id, this.icon, this.color);
 }
 
+class _MobileTool {
+  final String id;
+  final String groupId;
+  final IconData icon;
+  final Color color;
+  const _MobileTool(this.id, this.groupId, this.icon, this.color);
+}
+
+const _toolGroups = <_ToolGroup>[
+  _ToolGroup('organize', Icons.dashboard_customize_rounded, Color(0xFFD9534F)),
+  _ToolGroup('optimize', Icons.auto_awesome_rounded, Color(0xFF2E9D5B)),
+  _ToolGroup('convert', Icons.swap_horiz_rounded, Color(0xFF2F7ED8)),
+  _ToolGroup('edit', Icons.edit_note_rounded, Color(0xFF16A2A2)),
+  _ToolGroup('security', Icons.shield_rounded, Color(0xFF7B55C7)),
+  _ToolGroup('files', Icons.perm_media_rounded, Color(0xFFE08A1E)),
+];
+
 const _mobileTools = <_MobileTool>[
-  _MobileTool('merge', Icons.call_merge_rounded, Color(0xFFD9534F)),
-  _MobileTool('split', Icons.content_cut_rounded, Color(0xFFD9534F)),
-  _MobileTool('extract', Icons.file_copy_rounded, Color(0xFFD9534F)),
-  _MobileTool('delete', Icons.delete_sweep_rounded, Color(0xFFD9534F)),
-  _MobileTool('rotate', Icons.rotate_right_rounded, Color(0xFFD9534F)),
-  _MobileTool('compress', Icons.compress_rounded, Color(0xFF2E9D5B)),
-  _MobileTool('ocr', Icons.document_scanner_rounded, Color(0xFF2E9D5B)),
-  _MobileTool('img2pdf', Icons.photo_library_rounded, Color(0xFF2F7ED8)),
-  _MobileTool('pdf2img', Icons.image_rounded, Color(0xFF2F7ED8)),
-  _MobileTool('pdf2txt', Icons.text_snippet_rounded, Color(0xFF2F7ED8)),
-  _MobileTool('watermark', Icons.water_drop_rounded, Color(0xFF16A2A2)),
-  _MobileTool('pagenum', Icons.format_list_numbered_rounded, Color(0xFF16A2A2)),
-  _MobileTool('sign', Icons.draw_rounded, Color(0xFF16A2A2)),
-  _MobileTool('metadata', Icons.info_outline_rounded, Color(0xFF16A2A2)),
-  _MobileTool('encrypt', Icons.lock_rounded, Color(0xFF7B55C7)),
-  _MobileTool('decrypt', Icons.lock_open_rounded, Color(0xFF7B55C7)),
-  _MobileTool('imgconv', Icons.transform_rounded, Color(0xFFE08A1E)),
-  _MobileTool('media', Icons.movie_rounded, Color(0xFFE08A1E)),
+  // Organize PDF
+  _MobileTool('merge', 'organize', Icons.call_merge_rounded, Color(0xFFD9534F)),
+  _MobileTool('split', 'organize', Icons.content_cut_rounded, Color(0xFFD9534F)),
+  _MobileTool('extract', 'organize', Icons.file_copy_rounded, Color(0xFFD9534F)),
+  _MobileTool('delete', 'organize', Icons.delete_sweep_rounded, Color(0xFFD9534F)),
+  _MobileTool('rotate', 'organize', Icons.rotate_right_rounded, Color(0xFFD9534F)),
+  // Optimize
+  _MobileTool('compress', 'optimize', Icons.compress_rounded, Color(0xFF2E9D5B)),
+  _MobileTool('ocr', 'optimize', Icons.document_scanner_rounded, Color(0xFF2E9D5B)),
+  // Convert PDF
+  _MobileTool('img2pdf', 'convert', Icons.photo_library_rounded, Color(0xFF2F7ED8)),
+  _MobileTool('pdf2img', 'convert', Icons.image_rounded, Color(0xFF2F7ED8)),
+  _MobileTool('pdf2txt', 'convert', Icons.text_snippet_rounded, Color(0xFF2F7ED8)),
+  // Edit & Annotate
+  _MobileTool('watermark', 'edit', Icons.water_drop_rounded, Color(0xFF16A2A2)),
+  _MobileTool('pagenum', 'edit', Icons.format_list_numbered_rounded, Color(0xFF16A2A2)),
+  _MobileTool('sign', 'edit', Icons.draw_rounded, Color(0xFF16A2A2)),
+  _MobileTool('metadata', 'edit', Icons.info_outline_rounded, Color(0xFF16A2A2)),
+  // Security
+  _MobileTool('encrypt', 'security', Icons.lock_rounded, Color(0xFF7B55C7)),
+  _MobileTool('decrypt', 'security', Icons.lock_open_rounded, Color(0xFF7B55C7)),
+  // General Converter (Images & Audio/Video)
+  _MobileTool('imgconv', 'files', Icons.transform_rounded, Color(0xFFE08A1E)),
+  _MobileTool('media', 'files', Icons.music_video_rounded, Color(0xFFE08A1E)),
 ];
 
 /// Lower-cases and strips common diacritics so "sikistir" finds "Sıkıştır".
@@ -102,6 +125,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final _search = TextEditingController();
   final Set<String> _favorites = {};
   final List<File> _outputs = [];
+  String? _selectedGroup; // null = show all separated categories
   int _tab = 0;
 
   EvrakI18n get i18n => widget.i18n;
@@ -162,7 +186,21 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Evrak', style: TextStyle(fontWeight: FontWeight.w700)),
+        title: Row(
+          children: [
+            Container(
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(
+                color: EvrakTheme.accent.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: const Icon(Icons.layers_rounded, size: 18, color: EvrakTheme.accent),
+            ),
+            const SizedBox(width: 10),
+            const Text('Evrak', style: TextStyle(fontWeight: FontWeight.w800, letterSpacing: -0.3)),
+          ],
+        ),
         backgroundColor: Colors.transparent,
         actions: [
           PopupMenuButton<String>(
@@ -196,8 +234,8 @@ class _HomeScreenState extends State<HomeScreen> {
         },
         destinations: [
           NavigationDestination(
-            icon: const Icon(Icons.home_outlined),
-            selectedIcon: const Icon(Icons.home_rounded),
+            icon: const Icon(Icons.grid_view_outlined),
+            selectedIcon: const Icon(Icons.grid_view_rounded),
             label: i18n.t('nav.home'),
           ),
           NavigationDestination(
@@ -213,25 +251,158 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Widget _buildCategoryChips(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return SizedBox(
+      height: 40,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: ChoiceChip(
+              avatar: Icon(
+                Icons.apps_rounded,
+                size: 16,
+                color: _selectedGroup == null ? Colors.white : EvrakTheme.accent,
+              ),
+              label: Text(i18n.t('nav.home')),
+              selected: _selectedGroup == null,
+              selectedColor: EvrakTheme.accent,
+              showCheckmark: false,
+              labelStyle: TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: 13,
+                color: _selectedGroup == null ? Colors.white : null,
+              ),
+              side: BorderSide(
+                color: _selectedGroup == null
+                    ? EvrakTheme.accent
+                    : (dark ? Colors.white : Colors.black).withValues(alpha: 0.1),
+              ),
+              onSelected: (_) => setState(() => _selectedGroup = null),
+            ),
+          ),
+          for (final g in _toolGroups)
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: ChoiceChip(
+                avatar: Icon(
+                  g.icon,
+                  size: 16,
+                  color: _selectedGroup == g.id ? Colors.white : g.color,
+                ),
+                label: Text(i18n.t('group.${g.id}')),
+                selected: _selectedGroup == g.id,
+                selectedColor: g.color,
+                showCheckmark: false,
+                labelStyle: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                  color: _selectedGroup == g.id ? Colors.white : null,
+                ),
+                side: BorderSide(
+                  color: _selectedGroup == g.id
+                      ? g.color
+                      : g.color.withValues(alpha: dark ? 0.35 : 0.25),
+                ),
+                onSelected: (_) => setState(() => _selectedGroup = _selectedGroup == g.id ? null : g.id),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSectionHeader(BuildContext context, {required IconData icon, required Color color, required String title, required int count}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        children: [
+          Container(
+            width: 4,
+            height: 20,
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: BorderRadius.circular(4),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              title,
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.2,
+                  ),
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              '$count',
+              style: TextStyle(
+                color: color,
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildTools(BuildContext context) {
     final query = _fold(_search.text.trim());
     final matches = _mobileTools.where((tool) {
-      final text = '${tool.id} ${i18n.t('tool.${tool.id}.title')} ${i18n.t('tool.${tool.id}.subtitle')}';
+      if (_selectedGroup != null && tool.groupId != _selectedGroup) return false;
+      if (query.isEmpty) return true;
+      final groupLabel = i18n.t('group.${tool.groupId}');
+      final extra = tool.id == 'media' ? 'mp3 m4a wav flac opus ogg mp4 video audio ses' : '';
+      final text = '${tool.id} $groupLabel $extra ${i18n.t('tool.${tool.id}.title')} ${i18n.t('tool.${tool.id}.subtitle')}';
       return _fold(text).contains(query);
     }).toList();
+
     final favorites = _mobileTools.where((tool) => _favorites.contains(tool.id)).toList();
     // The shared string mentions a desktop shortcut, e.g. "(Ctrl+F)".
     final hint = i18n.t('home.search_placeholder').replaceAll(RegExp(r'\s*[(（][^)）]*Ctrl[^)）]*[)）]'), '');
 
+    final visibleGroups = _toolGroups
+        .map((g) => (group: g, tools: matches.where((t) => t.groupId == g.id).toList()))
+        .where((entry) => entry.tools.isNotEmpty)
+        .toList();
+
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 28),
       children: [
         FrostedSurface(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          borderColor: EvrakTheme.accent.withValues(alpha: 0.22),
           child: Row(
             children: [
-              const Icon(Icons.verified_user_rounded, color: EvrakTheme.accent),
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: EvrakTheme.accent.withValues(alpha: 0.13),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(Icons.verified_user_rounded, size: 19, color: EvrakTheme.accent),
+              ),
               const SizedBox(width: 12),
-              Expanded(child: Text(i18n.t('home.subtitle'), style: Theme.of(context).textTheme.bodyMedium)),
+              Expanded(
+                child: Text(
+                  i18n.t('home.subtitle'),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.35),
+                ),
+              ),
             ],
           ),
         ),
@@ -257,20 +428,46 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
         ),
-        const SizedBox(height: 16),
-        if (query.isEmpty && favorites.isNotEmpty) ...[
-          Text(i18n.t('home.favorites'), style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
+        const SizedBox(height: 12),
+        _buildCategoryChips(context),
+        const SizedBox(height: 18),
+        if (query.isEmpty && _selectedGroup == null && favorites.isNotEmpty) ...[
+          _buildSectionHeader(
+            context,
+            icon: Icons.star_rounded,
+            color: const Color(0xFFF5B301),
+            title: i18n.t('home.favorites').replaceFirst(RegExp(r'^★\s*'), ''),
+            count: favorites.length,
+          ),
           _buildGrid(context, favorites),
-          const Divider(height: 32),
+          const SizedBox(height: 22),
         ],
-        if (matches.isEmpty)
-          const Padding(
-            padding: EdgeInsets.only(top: 48),
-            child: Icon(Icons.search_off_rounded, size: 48, color: Colors.grey),
+        if (visibleGroups.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 52),
+            child: Column(
+              children: [
+                const Icon(Icons.search_off_rounded, size: 48, color: Colors.grey),
+                const SizedBox(height: 10),
+                Text(
+                  i18n.t('home.unsupported'),
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: Colors.grey),
+                ),
+              ],
+            ),
           )
         else
-          _buildGrid(context, matches),
+          for (var i = 0; i < visibleGroups.length; i++) ...[
+            if (i > 0) const SizedBox(height: 22),
+            _buildSectionHeader(
+              context,
+              icon: visibleGroups[i].group.icon,
+              color: visibleGroups[i].group.color,
+              title: i18n.t('group.${visibleGroups[i].group.id}'),
+              count: visibleGroups[i].tools.length,
+            ),
+            _buildGrid(context, visibleGroups[i].tools),
+          ],
       ],
     );
   }
@@ -285,7 +482,7 @@ class _HomeScreenState extends State<HomeScreen> {
         mainAxisSpacing: 12,
         crossAxisSpacing: 12,
         // Grows with the system font size so text never overflows the card.
-        mainAxisExtent: 76 + MediaQuery.textScalerOf(context).scale(68),
+        mainAxisExtent: 82 + MediaQuery.textScalerOf(context).scale(68),
       ),
       itemCount: tools.length,
       itemBuilder: (context, index) => _buildCard(context, tools[index]),
@@ -294,52 +491,63 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildCard(BuildContext context, _MobileTool tool) {
     final favorite = _favorites.contains(tool.id);
-    return InkWell(
-      borderRadius: BorderRadius.circular(16),
-      onTap: () => _openTool(tool),
-      onLongPress: () => _toggleFavorite(tool.id),
-      child: FrostedSurface(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: tool.color.withValues(alpha: 0.14),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(tool.icon, color: tool.color),
-                ),
-                SizedBox(
-                  width: 40,
-                  height: 40,
-                  child: IconButton(
-                    padding: EdgeInsets.zero,
-                    icon: Icon(
-                      favorite ? Icons.star_rounded : Icons.star_outline_rounded,
-                      color: favorite ? const Color(0xFFF5B301) : Theme.of(context).hintColor,
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(18),
+        onTap: () => _openTool(tool),
+        onLongPress: () => _toggleFavorite(tool.id),
+        child: FrostedSurface(
+          radius: 18,
+          borderColor: tool.color.withValues(alpha: dark ? 0.24 : 0.18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: tool.color.withValues(alpha: dark ? 0.20 : 0.13),
+                      borderRadius: BorderRadius.circular(13),
                     ),
-                    tooltip: i18n.t(favorite ? 'home.favorite_remove' : 'home.favorite_add'),
-                    onPressed: () => _toggleFavorite(tool.id),
+                    child: Icon(tool.icon, color: tool.color, size: 22),
                   ),
-                ),
-              ],
-            ),
-            const Spacer(),
-            Text(i18n.t('tool.${tool.id}.title'),
+                  SizedBox(
+                    width: 36,
+                    height: 36,
+                    child: IconButton(
+                      padding: EdgeInsets.zero,
+                      icon: Icon(
+                        favorite ? Icons.star_rounded : Icons.star_outline_rounded,
+                        size: 20,
+                        color: favorite ? const Color(0xFFF5B301) : Theme.of(context).hintColor.withValues(alpha: 0.6),
+                      ),
+                      tooltip: i18n.t(favorite ? 'home.favorite_remove' : 'home.favorite_add'),
+                      onPressed: () => _toggleFavorite(tool.id),
+                    ),
+                  ),
+                ],
+              ),
+              const Spacer(),
+              Text(
+                i18n.t('tool.${tool.id}.title'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
-            const SizedBox(height: 2),
-            Text(i18n.t('tool.${tool.id}.subtitle'),
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15, letterSpacing: -0.2),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                i18n.t('tool.${tool.id}.subtitle'),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodySmall),
-          ],
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(height: 1.3),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -351,7 +559,7 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.history_rounded, size: 56, color: Colors.grey),
+            Icon(Icons.history_rounded, size: 56, color: Theme.of(context).hintColor.withValues(alpha: 0.5)),
             const SizedBox(height: 12),
             Text(i18n.t('files.count', {'n': 0})),
           ],

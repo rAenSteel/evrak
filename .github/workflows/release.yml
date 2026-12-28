@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Release tag to publish (e.g. v1.1.0)"
+        description: "Release tag to publish (e.g. v1.1.1)"
         required: false
-        default: "v1.1.0"
+        default: "v1.1.1"
 
 permissions:
   contents: write
@@ -26,7 +26,7 @@ jobs:
           if [[ "${{ github.ref_type }}" == "tag" ]]; then
             TAG="${{ github.ref_name }}"
           else
-            TAG="${{ inputs.release_tag || 'v1.1.0' }}"
+            TAG="${{ inputs.release_tag || 'v1.1.1' }}"
           fi
           VERSION="${TAG#v}"
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
@@ -153,6 +153,24 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+      - name: Configure Android release signing keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [[ -z "$ANDROID_KEYSTORE_BASE64" ]]; then
+            echo "ERROR: ANDROID_KEYSTORE_BASE64 secret is missing!"
+            exit 1
+          fi
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > mobile/android/app/release.keystore
+          cat > mobile/android/key.properties <<EOF
+          storePassword=${ANDROID_KEYSTORE_PASSWORD}
+          keyPassword=${ANDROID_KEY_PASSWORD}
+          keyAlias=${ANDROID_KEY_ALIAS}
+          storeFile=release.keystore
+          EOF
       - name: Sync 15 locale packs, test & build offline APKs
         run: |
           python3 mobile/scripts/sync_locales.py
@@ -167,17 +185,31 @@ jobs:
           cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk ../release-out/Evrak-Android-armeabi-v7a.apk
           cp build/app/outputs/flutter-apk/app-x86_64-release.apk ../release-out/Evrak-Android-x86_64.apk
           ls -lh ../release-out/
-      - name: Verify zero network permissions in all release APKs
+      - name: Verify zero network permissions and release signing on all APKs
         run: |
           AAPT2="$(find "${ANDROID_HOME}/build-tools" -name aapt2 | sort -V | tail -n 1)"
+          APKSIGNER="$(find "${ANDROID_HOME}/build-tools" -name apksigner | sort -V | tail -n 1)"
           for APK in release-out/*.apk; do
-            echo "==> Checking permissions: $APK"
+            echo "==> Checking permissions & signature: $APK"
             "$AAPT2" dump permissions "$APK"
             if "$AAPT2" dump permissions "$APK" | grep -qE "INTERNET|ACCESS_NETWORK_STATE"; then
               echo "ERROR: Unexpected network permission in $APK!"
               exit 1
             fi
+            CERT_INFO="$("$APKSIGNER" verify --print-certs "$APK")"
+            echo "$CERT_INFO"
+            if echo "$CERT_INFO" | grep -q "CN=Android Debug"; then
+              echo "ERROR: $APK is still signed with the Android Debug key!"
+              exit 1
+            fi
+            if ! echo "$CERT_INFO" | grep -q "CN=Evrak"; then
+              echo "ERROR: $APK was not signed with the Evrak release certificate!"
+              exit 1
+            fi
           done
+      - name: Clean up signing keystore files
+        if: always()
+        run: rm -f mobile/android/app/release.keystore mobile/android/key.properties
       - uses: actions/upload-artifact@v4
         with:
           name: Evrak-Android-APK

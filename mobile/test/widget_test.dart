@@ -1,12 +1,14 @@
-// Unit tests for Evrak Mobile: locale files and PDF page-range parsing.
+// Unit tests for Evrak Mobile: locale files, defaults, media presets, and PDF page-range parsing.
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:evrak_mobile/l10n/locale_loader.dart';
+import 'package:evrak_mobile/services/media_service.dart';
 import 'package:evrak_mobile/services/pdf_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _localeCodes = [
-  'tr', 'en', 'zh', 'es', 'hi', 'ar', 'pt', 'fr', //
+  'en', 'tr', 'zh', 'es', 'hi', 'ar', 'pt', 'fr', //
   'de', 'ru', 'ja', 'ko', 'it', 'id', 'vi',
 ];
 
@@ -21,6 +23,10 @@ Map<String, dynamic> _loadStrings(String code) {
 
 void main() {
   group('locale files', () {
+    test('default language is English', () {
+      expect(EvrakI18n.defaultLang, 'en');
+    });
+
     test('tr.json has 400 keys', () {
       expect(_loadStrings('tr').length, 400);
     });
@@ -30,6 +36,15 @@ void main() {
         expect(_loadStrings(code).length, _loadStrings('tr').length);
       });
     }
+  });
+
+  group('EvrakMediaService presets', () {
+    test('includes MP3 and all audio/video presets', () {
+      for (final preset in [...EvrakMediaService.audioPresets, ...EvrakMediaService.videoPresets]) {
+        expect(EvrakMediaService.hasPreset(preset), isTrue, reason: 'Missing preset $preset');
+      }
+      expect(EvrakMediaService.audioPresets, contains('mp3'));
+    });
   });
 
   group('EvrakPdfService.parseRanges', () {
